@@ -17,9 +17,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/metadata/googlebooks"
 	"github.com/vavallee/bindery/internal/metadata/hardcover"
 )
+
+// mergeKey is authorWorkMergeKey (aggregator_author_works.go:663) — the real
+// cross-provider "same work, different title string" key already used in
+// production to merge OpenLibrary/Hardcover/etc. works for one author.
+// Duplicated here only because that function is unexported; the logic
+// itself is not reimplemented, just copied verbatim (it is exactly
+// indexer.CanonicalDedupKey with a lowercase-trim fallback for the empty
+// case, per that function's own doc comment).
+func mergeKey(title string) string {
+	if key := indexer.CanonicalDedupKey(title); key != "" {
+		return key
+	}
+	return norm(title)
+}
 
 type authorSpec struct{ name, slug, snapFile, hcName string }
 
@@ -246,11 +261,17 @@ func runHardcover(ctx context.Context, gtCSV, snapDir string, limit int) {
 		// says "exclusion", and nothing in the plain baseline signal set
 		// (empty-language veto is the only thing that could have caught it,
 		// and it didn't because the title has a language or isn't the empty
-		// case) would exclude it today.
+		// case) would exclude it today. Keyed by mergeKey, not plain norm():
+		// this set gets cross-referenced against Hardcover's own title
+		// strings below, which is exactly the cross-provider "same work,
+		// different title string" problem authorWorkMergeKey
+		// (aggregator_author_works.go:663, = indexer.CanonicalDedupKey with
+		// a lowercase-trim fallback) already exists to solve in production
+		// — no need for a second, worse implementation here.
 		fpTitles := map[string]bool{}
 		for _, w := range works {
 			if kind, ok := gt[norm(w.title)]; ok && kind != "core" {
-				fpTitles[norm(w.title)] = true
+				fpTitles[mergeKey(w.title)] = true
 			}
 		}
 
@@ -264,7 +285,7 @@ func runHardcover(ctx context.Context, gtCSV, snapDir string, limit int) {
 			totalHCWorks++
 			if b.IsCompilation {
 				totalHCCompilations++
-				compilationTitles[norm(b.Title)] = true
+				compilationTitles[mergeKey(b.Title)] = true
 			}
 		}
 

@@ -62,6 +62,16 @@ type Cluster struct {
 	// predates the fix), never a sentinel — a future signal reading this
 	// must treat 0 as "unknown/not applicable", not "definitely noise".
 	MaxEditionCount int
+	// MaxSubjectCount is the maximum len(models.Book.Genres) across every
+	// member of this cluster — added for #2235 Phase 2's thin-catalog signal
+	// (spec/bindery.md §5: "edition_count low AND subject count low, cluster-
+	// wide" — a combined, corroborating pair, not edition-count judged
+	// alone). Originally specified alongside MaxEditionCount but omitted from
+	// the first Phase 2 pass; added once the audit against the original spec
+	// found the gap. Same zero-is-unknown caution as MaxEditionCount: a
+	// cluster whose members simply weren't tagged with genres is not thereby
+	// evidence of noise.
+	MaxSubjectCount int
 	// CanonicalID is the ForeignID of the member with the highest
 	// EditionCount; ties keep whichever member was seen first, matching this
 	// package's overall "prefer determinism over cleverness" stance for
@@ -102,6 +112,9 @@ func BuildClusters(books []models.Book) (clusters []Cluster, byForeignID map[str
 		}
 		if b.EditionCount > bld.cluster.MaxEditionCount {
 			bld.cluster.MaxEditionCount = b.EditionCount
+		}
+		if len(b.Genres) > bld.cluster.MaxSubjectCount {
+			bld.cluster.MaxSubjectCount = len(b.Genres)
 		}
 		if b.EditionCount > bld.canonicalEC {
 			bld.canonicalEC = b.EditionCount
