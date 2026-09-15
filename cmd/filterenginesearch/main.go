@@ -159,6 +159,72 @@ func effectiveBand(b filterengine.Band) filterengine.Band {
 	return b
 }
 
+// extraPreset selects which of the three spec/bindery.md §5 signals found
+// missing by the audit (NonLatinScriptSignal, ThinCatalogSignal,
+// LexicalForeignSignal) are active, and at what weight — see
+// buildExtraSignals. Modeled as a small named set of presets rather than a
+// full weight cross-product: each of the three signals independently
+// multiplying the existing 240-point grid would produce an unreviewable
+// number of configs for very little extra insight, since the point of
+// tonight's search is "do any of these close the gap", not fine weight
+// tuning of signals that may not help at all.
+type extraPreset int
+
+const (
+	extraNone extraPreset = iota
+	extraNonLatinOnly
+	extraThinCatalogAndLexical
+	extraAllModerate
+	extraAllStrong
+)
+
+func (p extraPreset) label() string {
+	switch p {
+	case extraNonLatinOnly:
+		return "extra=nonLatinOnly"
+	case extraThinCatalogAndLexical:
+		return "extra=thinCat+lexical"
+	case extraAllModerate:
+		return "extra=allModerate"
+	case extraAllStrong:
+		return "extra=allStrong"
+	default:
+		return "extra=none"
+	}
+}
+
+// buildExtraSignals returns the spec-derived signals active for a given
+// preset. Weights are spec-referenced: §5 explicitly calls the non-Latin
+// script check the most confident of the three (title glyphs settle it
+// outright, no corroboration needed) and thin-catalog/lexical-foreign
+// "weak" corroborating signals, hence moderate/strong weight pairs that keep
+// the latter two well short of veto strength even in the "strong" preset.
+func buildExtraSignals(p extraPreset) []filterengine.Signal {
+	switch p {
+	case extraNonLatinOnly:
+		return []filterengine.Signal{filterengine.NewNonLatinScriptSignal(-500, 2)}
+	case extraThinCatalogAndLexical:
+		return []filterengine.Signal{
+			filterengine.NewThinCatalogSignal(-300, 1, 2),
+			filterengine.NewLexicalForeignSignal(-200),
+		}
+	case extraAllModerate:
+		return []filterengine.Signal{
+			filterengine.NewNonLatinScriptSignal(-500, 2),
+			filterengine.NewThinCatalogSignal(-300, 1, 2),
+			filterengine.NewLexicalForeignSignal(-200),
+		}
+	case extraAllStrong:
+		return []filterengine.Signal{
+			filterengine.NewNonLatinScriptSignal(-1000, 2),
+			filterengine.NewThinCatalogSignal(-600, 1, 2),
+			filterengine.NewLexicalForeignSignal(-400),
+		}
+	default:
+		return nil
+	}
+}
+
 // config is one point in the search grid.
 type config struct {
 	applyPrune           bool
@@ -168,17 +234,18 @@ type config struct {
 	clusterKeepMin       int
 	clusterExcludeWeight float64
 	clusterExcludeMax    int
+	extra                extraPreset
 }
 
 func (c config) label() string {
-	return fmt.Sprintf("prune=%-5v partbook=%-5v exclude=%-6.0f keep(w=%.0f,min=%d) excl(w=%.0f,max=%d)",
-		c.applyPrune, c.skipPartBooks, c.excludeThreshold, c.clusterKeepWeight, c.clusterKeepMin, c.clusterExcludeWeight, c.clusterExcludeMax)
+	return fmt.Sprintf("prune=%-5v partbook=%-5v exclude=%-6.0f keep(w=%.0f,min=%d) excl(w=%.0f,max=%d) %s",
+		c.applyPrune, c.skipPartBooks, c.excludeThreshold, c.clusterKeepWeight, c.clusterKeepMin, c.clusterExcludeWeight, c.clusterExcludeMax, c.extra.label())
 }
 
 type authorRow struct {
-	name                  string
-	gt, matched           int
-	tp, fp, tn, fn         int
+	name           string
+	gt, matched    int
+	tp, fp, tn, fn int
 }
 
 type result struct {
@@ -197,13 +264,14 @@ func evaluate(cfg config, gtCSV string, snaps []snapshot) result {
 	if cfg.clusterKeepWeight != 0 || cfg.clusterExcludeWeight != 0 {
 		clusterSignal = filterengine.NewClusterEditionCountSignal(cfg.clusterKeepWeight, cfg.clusterExcludeWeight, cfg.clusterKeepMin, cfg.clusterExcludeMax)
 	}
-	allSignals := make([]filterengine.Signal, 0, 9)
+	allSignals := make([]filterengine.Signal, 0, 12)
 	allSignals = append(allSignals, freeSignals...)
 	allSignals = append(allSignals, structureSignals...)
 	allSignals = append(allSignals, editionSignals...)
 	if clusterSignal != nil {
 		allSignals = append(allSignals, clusterSignal)
 	}
+	allSignals = append(allSignals, buildExtraSignals(cfg.extra)...)
 
 	var sumTP, sumFP, sumTN, sumFN int
 	var r0 result
@@ -319,11 +387,14 @@ func buildGrid() []config {
 					{300, -1000, 3, 0}, // bidirectional, full exclude
 				}
 				for _, cc := range clusterConfigs {
-					grid = append(grid, config{
-						applyPrune: prune, skipPartBooks: partbook, excludeThreshold: exclThresh,
-						clusterKeepWeight: cc.kw, clusterKeepMin: cc.kmin,
-						clusterExcludeWeight: cc.ew, clusterExcludeMax: cc.em,
-					})
+					for _, extra := range []extraPreset{extraNone, extraNonLatinOnly, extraThinCatalogAndLexical, extraAllModerate, extraAllStrong} {
+						grid = append(grid, config{
+							applyPrune: prune, skipPartBooks: partbook, excludeThreshold: exclThresh,
+							clusterKeepWeight: cc.kw, clusterKeepMin: cc.kmin,
+							clusterExcludeWeight: cc.ew, clusterExcludeMax: cc.em,
+							extra: extra,
+						})
+					}
 				}
 			}
 		}
@@ -343,6 +414,7 @@ func main() {
 	clusterKeepMin := flag.Int("clusterKeepMin", 3, "(-detail only) ClusterEditionCountSignal keep-branch minimum edition count")
 	clusterExcludeWeight := flag.Float64("clusterExcludeWeight", 0, "(-detail only) ClusterEditionCountSignal exclude-branch weight")
 	clusterExcludeMax := flag.Int("clusterExcludeMax", 0, "(-detail only) ClusterEditionCountSignal exclude-branch maximum edition count")
+	extraFlag := flag.Int("extra", 0, "(-detail only) extraPreset: 0=none 1=nonLatinOnly 2=thinCat+lexical 3=allModerate 4=allStrong")
 	flag.Parse()
 	if *gtCSV == "" {
 		fmt.Fprintln(os.Stderr, "usage: -gt is required")
@@ -356,6 +428,7 @@ func main() {
 			applyPrune: *prune, skipPartBooks: *partbook, excludeThreshold: *exclude,
 			clusterKeepWeight: *clusterKeepWeight, clusterKeepMin: *clusterKeepMin,
 			clusterExcludeWeight: *clusterExcludeWeight, clusterExcludeMax: *clusterExcludeMax,
+			extra: extraPreset(*extraFlag),
 		}
 		r := evaluate(cfg, *gtCSV, snaps)
 		fmt.Printf("=== %s ===\n", cfg.label())
