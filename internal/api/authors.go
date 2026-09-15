@@ -1940,7 +1940,7 @@ func (h *AuthorHandler) fetchAuthorBooks(ctx context.Context, author *models.Aut
 	// OpenLibrary metadata gap it has no way to tell apart from an actual
 	// foreign-language book.
 	if len(allowedLangs) > 0 {
-		applyAuthorMajorityLanguageFallback(books)
+		ApplyAuthorMajorityLanguageFallback(books)
 	}
 
 	// Everything above can take minutes for a prolific author (works fetch,
@@ -2141,13 +2141,13 @@ func (h *AuthorHandler) fetchAuthorBooks(ctx context.Context, author *models.Aut
 
 	// freeSignals, structureSignals, editionSignals are the canonical v1
 	// registry (filterengine.DefaultSignals(), split into the two evaluation
-	// passes below) — see filterEngineSignals's doc for why sourcing both
+	// passes below) — see FilterEngineSignals's doc for why sourcing both
 	// passes from one DefaultSignals() call, rather than each call site
 	// building its own filterengine.New*Signal() list, is the actual fix
 	// here: TestRegistryIsVetoOnlyAtV1 checks DefaultSignals(), so a signal
 	// this function doesn't also source from DefaultSignals() could drift
 	// out of what that test guards without either one noticing.
-	freeSignals, structureSignals, editionSignals := filterEngineSignals()
+	freeSignals, structureSignals, editionSignals := FilterEngineSignals()
 	// mediaTypeSignalApplies/languageSignalApplies are the two free signals
 	// with a caller-level exemption filterengine can't self-check from
 	// Context alone: #1612's "an explicit single-work add must not be vetoed
@@ -3716,7 +3716,7 @@ const authorMajorityLanguageMinSample = 3
 // multiple original languages) isn't force-tagged into one language.
 const authorMajorityLanguageThreshold = 0.9
 
-// applyAuthorMajorityLanguageFallback assigns each still-blank-Language book
+// ApplyAuthorMajorityLanguageFallback assigns each still-blank-Language book
 // in books the majority language already resolved among the rest of the
 // batch, when that majority clears authorMajorityLanguageThreshold over at
 // least authorMajorityLanguageMinSample resolved works. Mutates books in
@@ -3732,7 +3732,7 @@ const authorMajorityLanguageThreshold = 0.9
 // language assigned, and therefore which ones the language filter then drops.
 // They are still ASSIGNED the majority language if they lack one, which costs
 // nothing: the noise signal excludes them before the language check runs.
-func applyAuthorMajorityLanguageFallback(books []models.Book) {
+func ApplyAuthorMajorityLanguageFallback(books []models.Book) {
 	counts := make(map[string]int, 4)
 	resolved := 0
 	for _, b := range books {

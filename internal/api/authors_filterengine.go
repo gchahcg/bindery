@@ -135,7 +135,7 @@ func recordExcluded(c *authorSyncCounters, b models.Book, obs []models.FilterObs
 	fn(c, b, strongest)
 }
 
-// filterEngineSignals returns the canonical v1 signal set (literally
+// FilterEngineSignals returns the canonical v1 signal set (literally
 // filterengine.DefaultSignals(), the same construction TestRegistryIsVetoOnlyAtV1
 // checks) split into the two evaluation passes fetchAuthorBooks needs,
 // indexed by ID within each.
@@ -154,7 +154,14 @@ func recordExcluded(c *authorSyncCounters, b models.Book, obs []models.FilterObs
 // library row — editionSignals additionally only when that candidate's
 // edition lookup actually succeeded, matching the exact call-site gating
 // MissingISBNSignal and MinPagesSignal's own docs require.
-func filterEngineSignals() (free, structure, edition []filterengine.Signal) {
+//
+// Exported (not just internal to fetchAuthorBooks) so cmd/filterenginetune
+// — the #2235 Phase 2 offline tuning tool on experiment/2235-phase2-tuning —
+// can score its cached snapshots against the REAL shipped 8-signal split
+// instead of a hand-picked subset. That branch never ships; this export is
+// harmless dead surface on any branch that doesn't add that tool, and
+// existing callers are unaffected by a rename from unexported to exported.
+func FilterEngineSignals() (free, structure, edition []filterengine.Signal) {
 	for _, s := range filterengine.DefaultSignals() {
 		switch s.ID() {
 		case "mediatype.strictMismatch", "junk.titleEmptyOrAuthorName", "junk.providerFlaggedNoise", "language.notAllowed":

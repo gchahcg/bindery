@@ -25,12 +25,12 @@ func TestEverySignalHasACounter(t *testing.T) {
 }
 
 // TestFilterEngineSignals_CoversEveryDefaultSignalExactlyOnce guards
-// filterEngineSignals' free/structure/edition split: every signal
+// FilterEngineSignals' free/structure/edition split: every signal
 // DefaultSignals() ships must land in exactly one of the three buckets, so a
 // signal added to the registry without updating this switch fails here
 // instead of silently never being evaluated by fetchAuthorBooks at all.
 func TestFilterEngineSignals_CoversEveryDefaultSignalExactlyOnce(t *testing.T) {
-	free, structure, edition := filterEngineSignals()
+	free, structure, edition := FilterEngineSignals()
 	seen := map[string]int{}
 	for _, bucket := range [][]filterengine.Signal{free, structure, edition} {
 		for _, s := range bucket {
@@ -39,11 +39,11 @@ func TestFilterEngineSignals_CoversEveryDefaultSignalExactlyOnce(t *testing.T) {
 	}
 	for _, s := range filterengine.DefaultSignals() {
 		if seen[s.ID()] != 1 {
-			t.Errorf("signal %q appears in %d of filterEngineSignals' three buckets, want exactly 1", s.ID(), seen[s.ID()])
+			t.Errorf("signal %q appears in %d of FilterEngineSignals' three buckets, want exactly 1", s.ID(), seen[s.ID()])
 		}
 	}
 	if got, want := len(free)+len(structure)+len(edition), len(filterengine.DefaultSignals()); got != want {
-		t.Errorf("filterEngineSignals returned %d signals total, want %d (DefaultSignals() length)", got, want)
+		t.Errorf("FilterEngineSignals returned %d signals total, want %d (DefaultSignals() length)", got, want)
 	}
 }
 
@@ -64,7 +64,7 @@ func TestEvaluateCandidate_AccumulatesEveryFiringSignal(t *testing.T) {
 		AllowedLanguages: []string{"eng"},
 		NormalizedAuthor: "prolix author",
 	}
-	free, _, _ := filterEngineSignals()
+	free, _, _ := FilterEngineSignals()
 	result := filterengine.Decide(filterengine.Candidate{Book: book}, ctx, free...)
 
 	if result.Band != filterengine.BandExclude {

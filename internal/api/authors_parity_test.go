@@ -349,7 +349,7 @@ func TestApplyAuthorMajorityLanguageFallback_IgnoresProviderNoise(t *testing.T) 
 		{ForeignID: "6", Language: "eng", Observations: noise},
 		{ForeignID: "7", Language: ""},
 	}
-	applyAuthorMajorityLanguageFallback(books)
+	ApplyAuthorMajorityLanguageFallback(books)
 	if books[6].Language != "" {
 		t.Errorf("unresolved work was assigned %q: only 2 real works are resolved, which is below the "+
 			"minimum sample — the four flagged companion-material works must not vote", books[6].Language)
