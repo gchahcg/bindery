@@ -21,29 +21,44 @@ import (
 	"github.com/vavallee/bindery/internal/metadata/hardcover"
 )
 
-type authorSpec struct{ name, slug, snapFile string }
+type authorSpec struct{ name, slug, snapFile, hcName string }
+
+// hardcoverName returns the name to query Hardcover's author-works-by-name
+// search with. Defaults to name, except for the two authors confirmed to
+// need it: Hardcover's search is sensitive to compact-initials spacing the
+// same way OpenLibrary's author search was found to be earlier in this
+// investigation ("J.K. Rowling" vs "J. K. Rowling") — "R.A. Salvatore" and
+// "James S.A. Corey" both resolved zero works; "R. A. Salvatore" and
+// "James S. A. Corey" resolved 397 and 47 respectively. Verified live,
+// 2026-09.
+func (a authorSpec) hardcoverName() string {
+	if a.hcName != "" {
+		return a.hcName
+	}
+	return a.name
+}
 
 var authors = []authorSpec{
-	{"Andy Weir", "andy-weir", "andy-weir-raw.json"},
-	{"Hugh Howey", "hugh-howey", "hugh-howey-raw.json"},
-	{"Amanda Hocking", "amanda-hocking", "amanda-hocking-raw.json"},
-	{"Veronica Roth", "veronica-roth", "veronica-roth-raw.json"},
-	{"James Dashner", "james-dashner", "james-dashner-raw.json"},
-	{"Diana Gabaldon", "diana-gabaldon", "diana-gabaldon-raw.json"},
-	{"Brandon Sanderson", "brandon-sanderson", "brandon-sanderson-raw.json"},
-	{"Rick Riordan", "rick-riordan", "rick-riordan-raw.json"},
-	{"Nora Roberts", "nora-roberts", "nora-roberts-raw.json"},
-	{"J.D. Robb", "jd-robb", "jd-robb-raw.json"},
-	{"J.K. Rowling", "jk-rowling", "jk-rowling-raw.json"},
-	{"Robert Galbraith", "robert-galbraith", "robert-galbraith-raw.json"},
-	{"Haruki Murakami", "haruki-murakami", "haruki-murakami-raw.json"},
-	{"Elena Ferrante", "elena-ferrante", "elena-ferrante-raw.json"},
-	{"David Mitchell", "david-mitchell", "david-mitchell-raw.json"},
-	{"Robert Jordan", "robert-jordan", "robert-jordan-raw.json"},
-	{"J.R.R. Tolkien", "jrr-tolkien", "jrr-tolkien-raw.json"},
-	{"R.A. Salvatore", "ra-salvatore", "ra-salvatore-raw.json"},
-	{"Terry Brooks", "terry-brooks", "terry-brooks-raw.json"},
-	{"James S.A. Corey", "james-sa-corey", "james-sa-corey-raw.json"},
+	{"Andy Weir", "andy-weir", "andy-weir-raw.json", ""},
+	{"Hugh Howey", "hugh-howey", "hugh-howey-raw.json", ""},
+	{"Amanda Hocking", "amanda-hocking", "amanda-hocking-raw.json", ""},
+	{"Veronica Roth", "veronica-roth", "veronica-roth-raw.json", ""},
+	{"James Dashner", "james-dashner", "james-dashner-raw.json", ""},
+	{"Diana Gabaldon", "diana-gabaldon", "diana-gabaldon-raw.json", ""},
+	{"Brandon Sanderson", "brandon-sanderson", "brandon-sanderson-raw.json", ""},
+	{"Rick Riordan", "rick-riordan", "rick-riordan-raw.json", ""},
+	{"Nora Roberts", "nora-roberts", "nora-roberts-raw.json", ""},
+	{"J.D. Robb", "jd-robb", "jd-robb-raw.json", ""},
+	{"J.K. Rowling", "jk-rowling", "jk-rowling-raw.json", ""},
+	{"Robert Galbraith", "robert-galbraith", "robert-galbraith-raw.json", ""},
+	{"Haruki Murakami", "haruki-murakami", "haruki-murakami-raw.json", ""},
+	{"Elena Ferrante", "elena-ferrante", "elena-ferrante-raw.json", ""},
+	{"David Mitchell", "david-mitchell", "david-mitchell-raw.json", ""},
+	{"Robert Jordan", "robert-jordan", "robert-jordan-raw.json", ""},
+	{"J.R.R. Tolkien", "jrr-tolkien", "jrr-tolkien-raw.json", ""},
+	{"R.A. Salvatore", "ra-salvatore", "ra-salvatore-raw.json", "R. A. Salvatore"},
+	{"Terry Brooks", "terry-brooks", "terry-brooks-raw.json", ""},
+	{"James S.A. Corey", "james-sa-corey", "james-sa-corey-raw.json", "James S. A. Corey"},
 }
 
 func norm(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
@@ -112,7 +127,7 @@ func main() {
 	case "googlebooks":
 		runGoogleBooks(ctx, *gtCSV, *snapDir, *limit)
 	case "debugtitles":
-		debugTitles(ctx, *gtCSV, *snapDir, "Nora Roberts", "nora-roberts")
+		debugTitles(ctx, *gtCSV, *snapDir, "Nora Roberts", "nora-roberts") // pass any authorSpec.name/slug pair here to inspect
 	case "hardcover":
 		runHardcover(ctx, *gtCSV, *snapDir, *limit)
 	default:
@@ -239,7 +254,7 @@ func runHardcover(ctx context.Context, gtCSV, snapDir string, limit int) {
 			}
 		}
 
-		hcWorks, err := client.GetAuthorWorksByName(ctx, a.name)
+		hcWorks, err := client.GetAuthorWorksByName(ctx, a.hardcoverName())
 		if err != nil {
 			fmt.Printf("  ERROR fetching %s from Hardcover: %v\n", a.name, err)
 			continue
