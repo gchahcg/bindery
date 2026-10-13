@@ -90,6 +90,72 @@ func (r *BookRepo) ListCoveredSplitEditionParts(ctx context.Context, seriesID in
 	return parts, rows.Err()
 }
 
+// AuthorSeriesPosition is one books x series_books row for an author: a
+// candidate that could be either a split-edition part or the whole it is a
+// part of, with no business rule applied yet. api.authorSplitEditionParts
+// pairs these up with seriesmatch.SplitEditionPartOf, the same way
+// ListCoveredSplitEditionParts does above.
+type AuthorSeriesPosition struct {
+	BookID      int64
+	Title       string
+	Position    string
+	Monitored   bool
+	Status      string
+	Excluded    bool
+	OwnerUserID int64
+}
+
+// ListAuthorSeriesPositions returns every series_books row belonging to one
+// of this author's books, across every series any of those books are linked
+// to.
+//
+// Unlike ListCoveredSplitEditionParts, this does not require the part and
+// the whole to share one series_books.series_id. That matters because a
+// metadata provider can list the same conceptual series under two different
+// foreign ids — a duplicate series record — which leaves a whole and its
+// split-edition parts linked to two different series_id rows under the one
+// author; ListCoveredSplitEditionParts can never pair those, since its self
+// join requires a shared series_id. Scoping by author_id instead catches
+// that case: a book's author never changes with which series record a
+// provider happened to link it to.
+//
+// There is no ownerUserID parameter here, deliberately: a shared/legacy
+// author (owner_user_id NULL) can have books from several different users
+// under it (co-author additions, #1416), and an *external* scope value
+// (such as the author row's own, possibly-NULL OwnerUserID) cannot tell
+// those users' rows apart — QueryScopeForIncludingNull(..., 0) is a no-op,
+// which would return every owner's rows unfiltered for exactly the shared
+// author this comment is about. Instead every row carries its own
+// OwnerUserID, and api.authorSplitEditionParts pairs two rows only when
+// they match each other — mirroring ListCoveredSplitEditionParts'
+// "bw.owner_user_id IS bp.owner_user_id" rule, just applied in Go instead of
+// SQL since the two candidate sets are no longer joined in one query.
+func (r *BookRepo) ListAuthorSeriesPositions(ctx context.Context, authorID int64) ([]AuthorSeriesPosition, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT b.id, b.title, sb.position_in_series, b.monitored, b.status, b.excluded,
+		       COALESCE(b.owner_user_id, 0)
+		FROM books b
+		JOIN series_books sb ON sb.book_id = b.id
+		WHERE b.author_id = ? AND sb.position_in_series <> ''
+		ORDER BY b.id`, authorID)
+	if err != nil {
+		return nil, fmt.Errorf("list author series positions: %w", err)
+	}
+	defer rows.Close()
+
+	var out []AuthorSeriesPosition
+	for rows.Next() {
+		var p AuthorSeriesPosition
+		var monitored, excluded int
+		if err := rows.Scan(&p.BookID, &p.Title, &p.Position, &monitored, &p.Status, &excluded, &p.OwnerUserID); err != nil {
+			return nil, fmt.Errorf("scan author series position: %w", err)
+		}
+		p.Monitored, p.Excluded = monitored == 1, excluded == 1
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 // UnmonitorNotImported clears the monitored flag on the given books, skipping
 // any that are already imported, and reports how many rows changed. Nothing is
 // deleted: the books stay in the library and can be monitored again by hand.

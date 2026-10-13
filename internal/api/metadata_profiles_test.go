@@ -45,6 +45,41 @@ func TestMetaProfileCreate_DefaultsAllowedLanguages(t *testing.T) {
 	}
 }
 
+// TestMetaProfileCreate_DefaultsUnmonitorSplitEditionParts locks the
+// pre-set in Create that mirrors formUnmonitorSplitEditionParts' default:
+// a body omitting the field (predating this feature, or a direct API
+// caller) must still get the on default from migration 108, not the zero
+// value json.Decode would otherwise leave in place.
+func TestMetaProfileCreate_DefaultsUnmonitorSplitEditionParts(t *testing.T) {
+	h, _, _ := metaProfileFixture(t)
+	body := bytes.NewBufferString(`{"name":"Default"}`)
+	rec := httptest.NewRecorder()
+	h.Create(rec, httptest.NewRequest(http.MethodPost, "/api/v1/metadata-profile", body))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var got models.MetadataProfile
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.UnmonitorSplitEditionParts {
+		t.Error("expected unmonitorSplitEditionParts to default true when omitted from the request body")
+	}
+
+	// An explicit false in the body must still be honoured — the pre-set is
+	// a default, not a forced value.
+	body2 := bytes.NewBufferString(`{"name":"Explicit off","unmonitorSplitEditionParts":false}`)
+	rec2 := httptest.NewRecorder()
+	h.Create(rec2, httptest.NewRequest(http.MethodPost, "/api/v1/metadata-profile", body2))
+	var got2 models.MetadataProfile
+	if err := json.Unmarshal(rec2.Body.Bytes(), &got2); err != nil {
+		t.Fatal(err)
+	}
+	if got2.UnmonitorSplitEditionParts {
+		t.Error("explicit false in the request body was overridden by the default")
+	}
+}
+
 func TestMetaProfileCreate_RequiresName(t *testing.T) {
 	h, _, _ := metaProfileFixture(t)
 	body := bytes.NewBufferString(`{"allowedLanguages":"eng"}`)
@@ -102,6 +137,41 @@ func TestMetaProfileUpdate_RoundTrip(t *testing.T) {
 	got, _ := repo.GetByID(ctx, p.ID)
 	if got.AllowedLanguages != "eng,fre" || got.MinPages != 100 {
 		t.Errorf("update did not persist, got %+v", got)
+	}
+}
+
+// TestMetaProfileUpdate_PreservesUnmonitorSplitEditionPartsWhenOmitted is
+// the Update-side counterpart to the Create defaulting test: a PUT body
+// that omits the field (any client editing some other field, not this
+// one) must not silently flip a profile that had it enabled back to
+// disabled.
+func TestMetaProfileUpdate_PreservesUnmonitorSplitEditionPartsWhenOmitted(t *testing.T) {
+	h, repo, ctx := metaProfileFixture(t)
+	p := &models.MetadataProfile{Name: "Fiction", AllowedLanguages: "eng", UnmonitorSplitEditionParts: true}
+	if err := repo.Create(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	// Edits minPages only; the field under test is absent from the body.
+	body := bytes.NewBufferString(`{"name":"Fiction","allowedLanguages":"eng","minPages":50}`)
+	req := withURLParam(httptest.NewRequest(http.MethodPut, "/api/v1/metadata-profile/"+strconv.FormatInt(p.ID, 10), body), "id", strconv.FormatInt(p.ID, 10))
+	rec := httptest.NewRecorder()
+	h.Update(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	got, _ := repo.GetByID(ctx, p.ID)
+	if !got.UnmonitorSplitEditionParts {
+		t.Error("an update that omitted unmonitorSplitEditionParts reset it to false instead of preserving the stored value")
+	}
+
+	// An explicit false in the body must still take effect.
+	body2 := bytes.NewBufferString(`{"name":"Fiction","allowedLanguages":"eng","unmonitorSplitEditionParts":false}`)
+	req2 := withURLParam(httptest.NewRequest(http.MethodPut, "/api/v1/metadata-profile/"+strconv.FormatInt(p.ID, 10), body2), "id", strconv.FormatInt(p.ID, 10))
+	rec2 := httptest.NewRecorder()
+	h.Update(rec2, req2)
+	got2, _ := repo.GetByID(ctx, p.ID)
+	if got2.UnmonitorSplitEditionParts {
+		t.Error("explicit false in the request body was overridden by the preserved value")
 	}
 }
 

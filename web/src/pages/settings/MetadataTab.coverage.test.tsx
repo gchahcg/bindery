@@ -46,6 +46,7 @@ const profile: MetadataProfile = {
   skipMissingDate: true,
   skipMissingIsbn: true,
   skipPartBooks: true,
+  unmonitorSplitEditionParts: false,
   allowedLanguages: 'eng, ger,xyz',
   unknownLanguageBehavior: 'fail',
 }
@@ -59,6 +60,7 @@ const loose: MetadataProfile = {
   skipMissingDate: false,
   skipMissingIsbn: false,
   skipPartBooks: false,
+  unmonitorSplitEditionParts: true,
   allowedLanguages: '',
   unknownLanguageBehavior: 'pass',
 }
@@ -158,6 +160,10 @@ describe('MetadataTab profiles', () => {
     expect(screen.getByText('settings.metadata.skipMissingDate')).toBeInTheDocument()
     expect(screen.getByText('settings.metadata.skipMissingIsbn')).toBeInTheDocument()
     expect(screen.getByText('settings.metadata.skipPartBooks')).toBeInTheDocument()
+    // profile has unmonitorSplitEditionParts: false (the exception to the
+    // default), so its badge shows; loose has the default (true), and shows
+    // no badge for it, same as any other default-value filter.
+    expect(screen.getByText('settings.metadata.splitEditionPartsKeptMonitored')).toBeInTheDocument()
     // The loose profile shows "none" for zero thresholds and "any" for no languages.
     expect(screen.getAllByText('none')).toHaveLength(2)
     expect(screen.getByText('any')).toBeInTheDocument()
@@ -180,10 +186,13 @@ describe('MetadataTab profiles', () => {
     expect(f.queryByText('settings.metadata.formMinEditionCountHint')).not.toBeInTheDocument()
     fireEvent.change(editions, { target: { value: '4' } })
     expect(f.getByText('settings.metadata.formMinEditionCountHint')).toBeInTheDocument()
-    const [date, isbn, parts] = f.getAllByRole('checkbox')
+    const [date, isbn, parts, unmonitorSplitParts] = f.getAllByRole('checkbox')
     fireEvent.click(date)
     fireEvent.click(isbn)
     fireEvent.click(parts)
+    // unmonitorSplitParts starts checked (the new-profile default) and is
+    // left alone, so the payload below still carries true for it.
+    expect(unmonitorSplitParts).toBeChecked()
 
     fireEvent.submit(form)
     await waitFor(() => expect(api.addMetadataProfile).toHaveBeenCalledWith({
@@ -194,6 +203,7 @@ describe('MetadataTab profiles', () => {
       skipMissingDate: true,
       skipMissingIsbn: true,
       skipPartBooks: true,
+      unmonitorSplitEditionParts: true,
       allowedLanguages: 'fre,jpn',
       unknownLanguageBehavior: 'fail',
     }))

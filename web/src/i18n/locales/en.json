@@ -467,9 +467,21 @@
       "selectAll": "Select all",
       "deselectAll": "Deselect all"
     },
+    "splitParts": {
+      "badge": "Split part",
+      "badgeHint": "One part of a split edition of a book you already own or want, under this author. The wanted search skips it.",
+      "unmonitor_one": "Unmonitor {{count}} split part",
+      "unmonitor_other": "Unmonitor {{count}} split parts",
+      "unmonitorHint": "Stop searching for the split edition parts of books you already have under this author. Nothing is deleted.",
+      "confirm": "Unmonitor the split edition parts of books already owned or wanted under this author? They stay in the library and leave Wanted, and you can monitor any of them again from its book page.",
+      "done_one": "{{count}} split part unmonitored",
+      "done_other": "{{count}} split parts unmonitored",
+      "failed": "Could not unmonitor the split parts"
+    },
     "lastSync": {
       "heading": "Last refresh skipped {{count}} of this author’s {{total}} works",
       "headingFailedOnly": "Last refresh could not save {{count}} of this author’s {{total}} works",
+      "headingSplitPartsOnly": "Last refresh unmonitored {{count}} split-edition parts of books you already have",
       "accounting": "{{added}} added, {{matched}} already in your library.",
       "failed": "{{count}} could not be saved. This is an error rather than a filter, so the details are in Settings, then Logs.",
       "language": "{{count}} skipped by the language filter (allowed: {{languages}})",
@@ -482,6 +494,7 @@
       "minPages": "{{count}} skipped for falling below the minimum page count",
       "missingIsbn": "{{count}} skipped for having no ISBN on any edition",
       "thinCluster": "{{count}} skipped because their title reported fewer editions than the minimum",
+      "unmonitoredSplitParts": "{{count}} unmonitored as split-edition parts of a book already in your library",
       "examples": "For example: {{titles}}",
       "sampleUnknownLanguage": "{{title}} (no language)",
       "anyLanguage": "any",
@@ -1352,6 +1365,7 @@
       "skipMissingDate": "Skip missing date",
       "skipMissingIsbn": "Skip missing ISBN",
       "skipPartBooks": "Skip part books",
+      "splitEditionPartsKeptMonitored": "Split edition parts stay monitored",
       "deleteConfirm": "Delete this metadata profile?",
       "formName": "Name",
       "formNamePlaceholder": "e.g. English Only",
@@ -1367,6 +1381,8 @@
       "formSkipMissingDate": "Skip missing release date",
       "formSkipMissingIsbn": "Skip missing ISBN",
       "formSkipPartBooks": "Skip part books",
+      "formUnmonitorSplitEditionParts": "Unmonitor split edition parts of books I already own (default)",
+      "formUnmonitorSplitEditionPartsHint": "When a catalogue lists a novel split into \"Part 1\", \"Part 2\" and so on, and you already own or want the whole book, each sync stops searching for those parts automatically. Nothing is deleted, and you can monitor any of them again from its book page. Turn this off to keep searching for split-edition parts even after you own the whole book.",
       "saveChanges": "Save changes",
       "createProfile": "Create profile",
       "saveFail": "Failed to save profile"

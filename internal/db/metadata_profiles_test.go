@@ -27,13 +27,19 @@ func TestMetadataProfileRepo_CRUD(t *testing.T) {
 
 	// Create
 	p := &models.MetadataProfile{
-		Name:             "Strict",
-		MinPopularity:    100,
-		MinPages:         50,
-		SkipMissingDate:  true,
-		SkipMissingISBN:  false,
-		SkipPartBooks:    true,
-		AllowedLanguages: "eng,fra",
+		Name:            "Strict",
+		MinPopularity:   100,
+		MinPages:        50,
+		SkipMissingDate: true,
+		SkipMissingISBN: false,
+		SkipPartBooks:   true,
+		// Explicit false, not the zero value by omission: the column
+		// defaults to 1 at the SQL level (migration 108), so an explicit
+		// write of 0 is the only way to prove this round-trips rather than
+		// silently reading back the column default regardless of what Go
+		// sent.
+		UnmonitorSplitEditionParts: false,
+		AllowedLanguages:           "eng,fra",
 	}
 	if err := repo.Create(ctx, p); err != nil {
 		t.Fatalf("Create: %v", err)
@@ -54,7 +60,7 @@ func TestMetadataProfileRepo_CRUD(t *testing.T) {
 	if got.Name != "Strict" || got.MinPopularity != 100 || got.MinPages != 50 {
 		t.Errorf("scalar fields mismatch: %+v", got)
 	}
-	if !got.SkipMissingDate || got.SkipMissingISBN || !got.SkipPartBooks {
+	if !got.SkipMissingDate || got.SkipMissingISBN || !got.SkipPartBooks || got.UnmonitorSplitEditionParts {
 		t.Errorf("bool fields mismatch: %+v", got)
 	}
 	if got.AllowedLanguages != "eng,fra" {

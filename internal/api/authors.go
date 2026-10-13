@@ -1930,6 +1930,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// default) and parse its allowed_languages CSV. Nil means "no filter".
 	allowedLangs, unknownFail := h.resolveAllowedLanguages(ctx, author)
 	skipPartBooks := h.resolveSkipPartBooks(ctx, author)
+	unmonitorSplitEditionParts := h.resolveUnmonitorSplitEditionParts(ctx, author)
 	skipMissingDate := h.resolveSkipMissingDate(ctx, author)
 	minPages, skipMissingISBN := h.resolveEditionFilters(ctx, author)
 	minEditionCount := h.resolveMinEditionCount(ctx, author)
@@ -2841,6 +2842,27 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// all, because that pass iterates the created rows and not the works.
 	seriesLinker.linkDeferred(ctx)
 	seriesLinker.logSummary(author.Name)
+
+	// Reconcile this author's split-edition parts against the whole books
+	// they already own or want, before the lock below is released: catches
+	// both a part this run just created monitored, and any pre-existing
+	// straggler from before this reconciliation existed, since it reads the
+	// author's current catalogue state rather than just this run's new
+	// books. A failure here must not fail the sync it is cleaning up after.
+	// Skipped on a single-work run (#1816) along with the summary below: its
+	// totals are not an account of this author's catalogue, so there is
+	// nothing here that a prior full sync would not already have reconciled.
+	var unmonitoredSplitParts int64
+	if !singleWork && unmonitorSplitEditionParts {
+		if n, rerr := h.reconcileAuthorSplitEditionParts(ctx, author.ID); rerr != nil {
+			slog.Warn("author: split edition part reconciliation failed", "author", author.Name, "error", rerr)
+		} else if n > 0 {
+			unmonitoredSplitParts = n
+			slog.Info("author: unmonitored split edition parts of books already in the library",
+				"author", author.Name, "unmonitored", n)
+		}
+	}
+
 	// Every write is done and the announcement list is final, so the next
 	// sync of this author may start. Indexer searches and webhook delivery
 	// can take minutes and need no lock.
@@ -2865,29 +2887,30 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// just ones that dropped something: "nothing was filtered out" is the
 	// answer to "where are my books?" as often as a count is.
 	summary := models.AuthorSyncSummary{
-		CompletedAt:              time.Now().UTC(),
-		Total:                    len(books),
-		Added:                    added,
-		Matched:                  matched,
-		Failed:                   failed,
-		SkippedExcluded:          skippedExcluded,
-		SkippedLanguage:          skippedLang,
-		SkippedJunk:              skippedJunk,
-		SkippedMediaType:         skippedMediaType,
-		SkippedNotAccepted:       skippedNotAccepted,
-		SkippedPartBooks:         skippedPartBooks,
-		SkippedPartBooksSample:   skippedPartBooksSample,
-		SkippedMissingDate:       skippedMissingDate,
-		SkippedMissingDateSample: skippedMissingDateSample,
-		SkippedMinPages:          skippedMinPages,
-		SkippedMinPagesSample:    skippedMinPagesSample,
-		SkippedMissingISBN:       skippedMissingISBN,
-		SkippedMissingISBNSample: skippedMissingISBNSample,
-		SkippedThinCluster:       skippedThinCluster,
-		SkippedThinClusterSample: skippedThinClusterSample,
-		AllowedLanguages:         allowedLangs,
-		UnknownLanguageFail:      unknownFail,
-		SkippedLanguageSample:    skippedLangSample,
+		CompletedAt:                  time.Now().UTC(),
+		Total:                        len(books),
+		Added:                        added,
+		Matched:                      matched,
+		Failed:                       failed,
+		SkippedExcluded:              skippedExcluded,
+		SkippedLanguage:              skippedLang,
+		SkippedJunk:                  skippedJunk,
+		SkippedMediaType:             skippedMediaType,
+		SkippedNotAccepted:           skippedNotAccepted,
+		SkippedPartBooks:             skippedPartBooks,
+		SkippedPartBooksSample:       skippedPartBooksSample,
+		SkippedMissingDate:           skippedMissingDate,
+		SkippedMissingDateSample:     skippedMissingDateSample,
+		SkippedMinPages:              skippedMinPages,
+		SkippedMinPagesSample:        skippedMinPagesSample,
+		SkippedMissingISBN:           skippedMissingISBN,
+		SkippedMissingISBNSample:     skippedMissingISBNSample,
+		SkippedThinCluster:           skippedThinCluster,
+		SkippedThinClusterSample:     skippedThinClusterSample,
+		AllowedLanguages:             allowedLangs,
+		UnknownLanguageFail:          unknownFail,
+		SkippedLanguageSample:        skippedLangSample,
+		UnmonitoredSplitEditionParts: unmonitoredSplitParts,
 	}
 	h.syncSummaries.record(author.ID, summary)
 
@@ -3898,6 +3921,24 @@ func (h *AuthorHandler) resolveSkipPartBooks(ctx context.Context, author *models
 		return false
 	}
 	return p.SkipPartBooks
+}
+
+// resolveUnmonitorSplitEditionParts returns the author's effective metadata
+// profile's UnmonitorSplitEditionParts setting. Defaults to true on any
+// lookup failure — the opposite of resolveSkipPartBooks' fail-safe — because
+// this setting defaults to true (migration 108): an unresolvable profile
+// should fail toward the fix staying active, not toward silently leaving
+// split-edition parts monitored and searched forever.
+func (h *AuthorHandler) resolveUnmonitorSplitEditionParts(ctx context.Context, author *models.Author) bool {
+	id := models.DefaultMetadataProfileID
+	if author.MetadataProfileID != nil {
+		id = *author.MetadataProfileID
+	}
+	p, err := h.profiles.GetByID(ctx, id)
+	if err != nil || p == nil {
+		return true
+	}
+	return p.UnmonitorSplitEditionParts
 }
 
 // attachProviderIdentifiers populates author.ProviderIdentifiers from the

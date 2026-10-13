@@ -204,6 +204,17 @@ type AuthorSyncSummary struct {
 	// (same semantics as SkippedMinPages).
 	SkippedThinCluster       int                     `json:"skippedThinCluster,omitempty"`
 	SkippedThinClusterSample []AuthorSyncSkippedBook `json:"skippedThinClusterSample,omitempty"`
+	// UnmonitoredSplitEditionParts is how many of this author's books this
+	// sync unmonitored as split-edition parts of a whole book already owned
+	// or wanted: "The Eye of the World, Part 1 of 2" when "The Eye of the
+	// World" is already in the library. Deliberately int64, not int: every
+	// other int field above is swept into AccountedFor()/SkippedTotal() by
+	// TestAuthorSyncSummaryAccountedForCoversEveryCounter's reflect.Int walk,
+	// and that walk would double-count this one if it were int — these books
+	// already passed through Added or Matched earlier in the SAME run; this
+	// field describes what happened to them AFTER that, not an alternate
+	// fate instead of it. Keep this int64.
+	UnmonitoredSplitEditionParts int64 `json:"unmonitoredSplitEditionParts,omitempty"`
 }
 
 // AccountedFor is the number of works the summary can name an outcome for.

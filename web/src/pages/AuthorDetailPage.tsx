@@ -212,6 +212,45 @@ export default function AuthorDetailPage() {
     return () => { cancelled = true }
   }, [groupBySeries, authorId, reloadKey])
 
+  // Split-edition parts of books this author already owns or wants: a row
+  // badge plus an "Unmonitor N" action, loaded unconditionally (unlike
+  // authorSeries above) so the badge shows in the flat view too, not just
+  // when grouping by series.
+  const [splitParts, setSplitParts] = useState<{ bookIds: number[]; monitoredBookIds: number[] }>({
+    bookIds: [], monitoredBookIds: [],
+  })
+  useEffect(() => {
+    let cancelled = false
+    api.authorSplitEditionParts(authorId)
+      .then(r => { if (!cancelled) setSplitParts(r) })
+      .catch(() => { /* leave empty: no badges, no button */ })
+    return () => { cancelled = true }
+  }, [authorId, reloadKey])
+  const splitPartIds = useMemo(() => new Set(splitParts.bookIds), [splitParts.bookIds])
+  const [unmonitoringSplitParts, setUnmonitoringSplitParts] = useState(false)
+  const [splitPartsResult, setSplitPartsResult] = useState<string | null>(null)
+  const unmonitorSplitParts = async () => {
+    if (!await confirm({
+      title: t('common.confirmTitle'),
+      body: t('authorDetail.splitParts.confirm'),
+      confirmLabel: t('authorDetail.splitParts.unmonitor', { count: splitParts.monitoredBookIds.length }),
+    })) return
+    setUnmonitoringSplitParts(true)
+    setSplitPartsResult(null)
+    try {
+      const r = await api.unmonitorAuthorSplitParts(authorId)
+      setSplitPartsResult(t('authorDetail.splitParts.done', { count: r.unmonitored }))
+      // Bumping reloadKey alone re-triggers the splitParts effect above
+      // (same dependency array) and the book list reload together, so a
+      // second explicit fetch here would just be a redundant duplicate.
+      setReloadKey(k => k + 1)
+    } catch {
+      setSplitPartsResult(t('authorDetail.splitParts.failed'))
+    } finally {
+      setUnmonitoringSplitParts(false)
+    }
+  }
+
   // Filter / sort state — persisted to localStorage under page-scoped keys
   const [typeFilter, setTypeFilter] = useState<MediaFilter>(() => {
     try {
@@ -870,6 +909,14 @@ export default function AuthorDetailPage() {
                     Excluded
                   </span>
                 )}
+                {splitPartIds.has(book.id) && (
+                  <span
+                    className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-300 dark:bg-zinc-700 text-slate-600 dark:text-zinc-400"
+                    title={t('authorDetail.splitParts.badgeHint')}
+                  >
+                    {t('authorDetail.splitParts.badge')}
+                  </span>
+                )}
               </span>
             </span>
           </Link>
@@ -893,6 +940,14 @@ export default function AuthorDetailPage() {
           {book.excluded && (
             <span className="inline-block ml-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/20 text-amber-700 dark:text-amber-400">
               Excluded
+            </span>
+          )}
+          {splitPartIds.has(book.id) && (
+            <span
+              className="inline-block ml-1 px-2 py-0.5 rounded text-[10px] font-medium bg-slate-300 dark:bg-zinc-700 text-slate-600 dark:text-zinc-400"
+              title={t('authorDetail.splitParts.badgeHint')}
+            >
+              {t('authorDetail.splitParts.badge')}
             </span>
           )}
         </td>
@@ -1003,6 +1058,14 @@ export default function AuthorDetailPage() {
                 )}
                 {book.excluded && (
                   <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/20 text-amber-700 dark:text-amber-400">Excluded</span>
+                )}
+                {splitPartIds.has(book.id) && (
+                  <span
+                    className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-300 dark:bg-zinc-700 text-slate-600 dark:text-zinc-400"
+                    title={t('authorDetail.splitParts.badgeHint')}
+                  >
+                    {t('authorDetail.splitParts.badge')}
+                  </span>
                 )}
               </div>
               {/* No `book.releaseDate &&` guard: fmtPublishedYear already
@@ -1479,6 +1542,24 @@ export default function AuthorDetailPage() {
           renderBooks(filteredBooks)
         )}
       </Section>
+
+      {(splitParts.monitoredBookIds.length > 0 || splitPartsResult) && (
+        <div className="mb-4 flex justify-end items-center gap-2">
+          {splitPartsResult && (
+            <span className="text-xs text-slate-600 dark:text-zinc-400">{splitPartsResult}</span>
+          )}
+          {splitParts.monitoredBookIds.length > 0 && (
+            <button
+              onClick={unmonitorSplitParts}
+              disabled={unmonitoringSplitParts}
+              className="touch-target text-xs px-2.5 py-1 rounded font-medium bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
+              title={t('authorDetail.splitParts.unmonitorHint')}
+            >
+              {t('authorDetail.splitParts.unmonitor', { count: splitParts.monitoredBookIds.length })}
+            </button>
+          )}
+        </div>
+      )}
 
       <BulkActionBar
         count={selected.size}

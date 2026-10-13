@@ -974,6 +974,8 @@ func main() {
 		// only, matching the per-author route; owner scoped inside the handler.
 		r.Get("/library/duplicate-candidates", duplicateReviewHandler.List)
 		r.Get("/author/{id}/series", authorHandler.ListSeries)
+		r.Get("/author/{id}/split-parts", authorHandler.SplitEditionParts)
+		r.Post("/author/{id}/split-parts/unmonitor", authorHandler.UnmonitorSplitEditionParts)
 		r.Get("/author/{id}/aliases", authorAliasHandler.List)
 		r.Delete("/author/{id}/aliases/{aliasID}", authorAliasHandler.Delete)
 		r.Post("/author/{id}/merge", authorAliasHandler.Merge)

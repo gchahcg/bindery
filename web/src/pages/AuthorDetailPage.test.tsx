@@ -26,6 +26,8 @@ vi.mock('../api/client', async importOriginal => {
       searchAuthorWanted: vi.fn(),
       bulkActionBooks: vi.fn(),
       listAuthorSeries: vi.fn(),
+      authorSplitEditionParts: vi.fn().mockResolvedValue({ bookIds: [], monitoredBookIds: [] }),
+      unmonitorAuthorSplitParts: vi.fn(),
     },
   }
 })
@@ -2072,5 +2074,54 @@ describe('AuthorDetailPage: sync running on load', () => {
     await screen.findByRole('heading', { name: 'Fjellvinden' })
     expect(screen.getByRole('status')).not.toHaveTextContent('Books appear here when it finishes')
     expect(screen.getByRole('status')).toHaveTextContent('Fetching this author’s catalogue')
+  })
+})
+
+describe('AuthorDetailPage — split-edition parts', () => {
+  it('badges a row and offers to unmonitor split parts of books already owned', async () => {
+    vi.mocked(api.authorSplitEditionParts).mockResolvedValue({ bookIds: [11], monitoredBookIds: [11] })
+    vi.mocked(api.unmonitorAuthorSplitParts).mockResolvedValue({ unmonitored: 1 })
+    renderAuthorDetailPage(
+      [
+        makeBook({ id: 10, title: 'The Eye of the World', status: 'imported' }),
+        makeBook({ id: 11, title: 'The Eye of the World, Part 1 of 2', status: 'wanted' }),
+      ],
+      'table',
+    )
+
+    await screen.findByText('The Eye of the World, Part 1 of 2')
+    await waitFor(() => expect(within(rowForTitle('The Eye of the World, Part 1 of 2')).getAllByText('Split part').length).toBeGreaterThan(0))
+    expect(rowForTitle('The Eye of the World')).not.toHaveTextContent('Split part')
+
+    const unmonitorBtn = await screen.findByRole('button', { name: 'Unmonitor 1 split part' })
+    fireEvent.click(unmonitorBtn)
+    await acceptConfirm()
+
+    await waitFor(() => expect(api.unmonitorAuthorSplitParts).toHaveBeenCalledWith(42))
+  })
+
+  it('badges a card in grid view too, not just the table row', async () => {
+    vi.mocked(api.authorSplitEditionParts).mockResolvedValue({ bookIds: [11], monitoredBookIds: [11] })
+    renderAuthorDetailPage(
+      [
+        makeBook({ id: 10, title: 'The Eye of the World', status: 'imported' }),
+        makeBook({ id: 11, title: 'The Eye of the World, Part 1 of 2', status: 'wanted' }),
+      ],
+      'grid',
+    )
+
+    const partCard = (await screen.findByRole('heading', { name: 'The Eye of the World, Part 1 of 2' })).closest('div')!
+    await waitFor(() => expect(within(partCard).getAllByText('Split part').length).toBeGreaterThan(0))
+    const wholeCard = screen.getByRole('heading', { name: 'The Eye of the World' }).closest('div')!
+    expect(wholeCard).not.toHaveTextContent('Split part')
+  })
+
+  it('shows no badge or button when nothing is covered', async () => {
+    vi.mocked(api.authorSplitEditionParts).mockResolvedValue({ bookIds: [], monitoredBookIds: [] })
+    renderAuthorDetailPage([makeBook({ id: 10, title: 'Standalone Book', status: 'imported' })], 'table')
+
+    await screen.findByText('Standalone Book')
+    expect(screen.queryByText('Split part')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Unmonitor \d+ split part/ })).not.toBeInTheDocument()
   })
 })

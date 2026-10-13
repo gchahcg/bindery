@@ -299,6 +299,12 @@ export default function MetadataTab() {
                         {p.skipMissingDate && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 rounded">{t('settings.metadata.skipMissingDate')}</span>}
                         {p.skipMissingIsbn && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 rounded">{t('settings.metadata.skipMissingIsbn')}</span>}
                         {p.skipPartBooks && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 rounded">{t('settings.metadata.skipPartBooks')}</span>}
+                        {/* Unlike the badges above, this one flags the
+                            exception: the setting defaults to true, so a
+                            badge for "on" would show on every profile.
+                            Flagging "off" instead matches how a reader scans
+                            this list for what's unusual about one profile. */}
+                        {!p.unmonitorSplitEditionParts && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 rounded">{t('settings.metadata.splitEditionPartsKeptMonitored')}</span>}
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
@@ -343,6 +349,10 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
   const [skipMissingDate, setSkipMissingDate] = useState(profile?.skipMissingDate ?? false)
   const [skipMissingIsbn, setSkipMissingIsbn] = useState(profile?.skipMissingIsbn ?? false)
   const [skipPartBooks, setSkipPartBooks] = useState(profile?.skipPartBooks ?? false)
+  // Defaults to true for a new profile (no stored value to read yet) —
+  // the opposite default from every other checkbox on this form, matching
+  // migration 108's column default.
+  const [unmonitorSplitEditionParts, setUnmonitorSplitEditionParts] = useState(profile?.unmonitorSplitEditionParts ?? true)
   const [unknownLanguageBehavior, setUnknownLanguageBehavior] = useState<'pass' | 'fail'>(profile?.unknownLanguageBehavior ?? 'pass')
   const initialLangs = profile?.allowedLanguages
     ? profile.allowedLanguages.split(',').map(c => c.trim().toLowerCase()).filter(Boolean)
@@ -368,6 +378,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
         skipMissingDate,
         skipMissingIsbn,
         skipPartBooks,
+        unmonitorSplitEditionParts,
         allowedLanguages: languages.join(','),
         unknownLanguageBehavior,
       }
@@ -456,6 +467,17 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
           {t('settings.metadata.formSkipPartBooks')}
         </label>
       </div>
+      <label className="flex items-center gap-2 cursor-pointer text-xs">
+        <input
+          type="checkbox"
+          checked={unmonitorSplitEditionParts}
+          onChange={e => setUnmonitorSplitEditionParts(e.target.checked)}
+        />
+        {t('settings.metadata.formUnmonitorSplitEditionParts')}
+      </label>
+      <p className="text-[11px] text-slate-500 dark:text-zinc-500">
+        {t('settings.metadata.formUnmonitorSplitEditionPartsHint')}
+      </p>
       {err && <div className="text-xs text-red-400">{err}</div>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="px-3 py-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white">

@@ -20,6 +20,11 @@ export interface MetadataProfile {
   skipMissingDate: boolean
   skipMissingIsbn: boolean
   skipPartBooks: boolean
+  // Unmonitors a split-edition part ("The Eye of the World, Part 1 of 2")
+  // once the whole book is already owned or monitored under the same
+  // author, during author sync. Defaults to true, unlike every other
+  // filter on this type: see migration 108.
+  unmonitorSplitEditionParts: boolean
   allowedLanguages: string
   unknownLanguageBehavior: 'pass' | 'fail'
 }

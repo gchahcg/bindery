@@ -58,6 +58,11 @@ export default function AuthorSyncNotice({ sync }: { sync?: AuthorSyncSummary })
   const missingIsbn = sync.skippedMissingIsbn ?? 0
   const thinCluster = sync.skippedThinCluster ?? 0
   const failed = sync.failed ?? 0
+  // unmonitoredSplitEditionParts is deliberately not part of the skipped sum
+  // below: these books were already counted via added/matched earlier in
+  // this same sync, so folding them in here would double them against
+  // sync.total.
+  const unmonitoredSplitParts = sync.unmonitoredSplitEditionParts ?? 0
   // skippedExcluded is deliberately absent from this sum and from the list
   // below. The user excluded that book on purpose, so it is not something the
   // page owes them an explanation for. It is still in the payload, because
@@ -76,7 +81,7 @@ export default function AuthorSyncNotice({ sync }: { sync?: AuthorSyncSummary })
   // book list already says what happened. A failed write is worth saying even
   // when no filter fired, because it is the one outcome here that is a fault
   // rather than a setting.
-  if (skipped <= 0 && failed <= 0) return null
+  if (skipped <= 0 && failed <= 0 && unmonitoredSplitParts <= 0) return null
 
   const languages = sync.allowedLanguages?.length
     ? sync.allowedLanguages.join(', ')
@@ -127,11 +132,16 @@ export default function AuthorSyncNotice({ sync }: { sync?: AuthorSyncSummary })
               defaultValue: 'Last refresh skipped {{count}} of this author’s {{total}} works',
               total: sync.total,
             })
-          : t('authorDetail.lastSync.headingFailedOnly', {
-              count: failed,
-              defaultValue: 'Last refresh could not save {{count}} of this author’s {{total}} works',
-              total: sync.total,
-            })
+          : failed > 0
+            ? t('authorDetail.lastSync.headingFailedOnly', {
+                count: failed,
+                defaultValue: 'Last refresh could not save {{count}} of this author’s {{total}} works',
+                total: sync.total,
+              })
+            : t('authorDetail.lastSync.headingSplitPartsOnly', {
+                count: unmonitoredSplitParts,
+                defaultValue: 'Last refresh unmonitored {{count}} split-edition parts of books you already have',
+              })
       }
       details={
         <>
@@ -218,6 +228,14 @@ export default function AuthorSyncNotice({ sync }: { sync?: AuthorSyncSummary })
                   count: thinCluster,
                   defaultValue:
                     '{{count}} skipped because their title cluster reported fewer editions than the minimum',
+                })}
+              </li>
+            )}
+            {unmonitoredSplitParts > 0 && (
+              <li>
+                {t('authorDetail.lastSync.unmonitoredSplitParts', {
+                  count: unmonitoredSplitParts,
+                  defaultValue: '{{count}} unmonitored as split-edition parts of a book already in your library',
                 })}
               </li>
             )}

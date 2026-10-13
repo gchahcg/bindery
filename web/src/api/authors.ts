@@ -111,6 +111,12 @@ export interface AuthorSyncSummary {
   // passes (unknown, not zero), matching skippedMinPages' semantics.
   skippedThinCluster?: number
   skippedThinClusterSample?: AuthorSyncSkippedBook[]
+  // Books this sync unmonitored as split-edition parts of a whole already
+  // owned or wanted under this author. Not part of the skipped* arithmetic
+  // above: these books were already counted via added/matched earlier in
+  // this same sync, so the notice reports this separately rather than
+  // folding it into the "{{count}} of {{total}} works" heading sum.
+  unmonitoredSplitEditionParts?: number
 }
 
 export interface AuthorSyncSkippedBook {
@@ -376,6 +382,17 @@ export const authorsApi = {
   // listAuthorSeries returns the series the author has books in. Backs the
   // per-author monitor-by-series picker in EditAuthorModal (#810).
   listAuthorSeries: (id: number) => request<Series[]>(`/author/${id}/series`),
+  // Preview this author's split-edition parts of books already owned or
+  // wanted: bookIds for a row badge, monitoredBookIds (the subset actually
+  // searchable) for an "Unmonitor N" button. Pairs across every series any
+  // of the author's books are linked to, not just one series row, so it
+  // catches a duplicate series record that series.ts's per-series
+  // splitEditionPartBookIds would miss.
+  authorSplitEditionParts: (id: number) =>
+    request<{ bookIds: number[]; monitoredBookIds: number[] }>(`/author/${id}/split-parts`),
+  // Unmonitor them. Nothing is deleted.
+  unmonitorAuthorSplitParts: (id: number) =>
+    request<{ unmonitored: number }>(`/author/${id}/split-parts/unmonitor`, { method: 'POST' }),
   mergeAuthors: (targetId: number, sourceId: number, overwriteDefaults = true) =>
     request<MergeAuthorsResult>(`/author/${targetId}/merge`, {
       method: 'POST',

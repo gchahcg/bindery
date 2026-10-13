@@ -56,7 +56,13 @@ func (h *MetadataProfileHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MetadataProfileHandler) Create(w http.ResponseWriter, r *http.Request) {
-	var p models.MetadataProfile
+	// UnmonitorSplitEditionParts defaults to true (migration 108), the
+	// opposite of every other bool on this struct, so it is pre-set here
+	// rather than left at the zero value: a request body that omits the
+	// field (any client built before this feature existed) must still get
+	// the default on, not a silent false that json.Decode would otherwise
+	// leave untouched.
+	p := models.MetadataProfile{UnmonitorSplitEditionParts: true}
 	if !decodeJSON(w, r, &p) {
 		return
 	}
@@ -97,7 +103,12 @@ func (h *MetadataProfileHandler) Update(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "metadata profile not found"})
 		return
 	}
-	var p models.MetadataProfile
+	// Preserve the stored UnmonitorSplitEditionParts value on omission,
+	// same reasoning as Create's default above: a body that omits the
+	// field (the web form always sends it, but a script or a cached
+	// pre-feature client might not) must not silently flip a profile's
+	// setting back to false just because an unrelated field was edited.
+	p := models.MetadataProfile{UnmonitorSplitEditionParts: existing.UnmonitorSplitEditionParts}
 	if !decodeJSON(w, r, &p) {
 		return
 	}

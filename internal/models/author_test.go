@@ -142,6 +142,19 @@ func TestAuthorSyncSummarySkippedExcludedIsAccountedButNotNoticed(t *testing.T) 
 	}
 }
 
+// UnmonitoredSplitEditionParts describes a book AFTER it was already counted
+// via Added/Matched in the same run, not an alternate fate instead of one of
+// those — so it must stay outside AccountedFor()/SkippedTotal() or Total
+// stops reconciling (double counting). Locks the int64-not-int decision:
+// TestAuthorSyncSummaryAccountedForCoversEveryCounter's reflect.Int walk
+// skips it only because it is int64, not int.
+func TestAuthorSyncSummaryUnmonitoredSplitEditionPartsIsNotAccounted(t *testing.T) {
+	summary := AuthorSyncSummary{Total: 3, Added: 3, UnmonitoredSplitEditionParts: 2}
+	if got := summary.Unaccounted(); got != 0 {
+		t.Errorf("Unaccounted() = %d, want 0: UnmonitoredSplitEditionParts must not double-count already-Added books", got)
+	}
+}
+
 // A nil summary is the "this process has not synced that author" case the
 // detail endpoint hands straight to the template.
 func TestAuthorSyncSummaryNilIsSafe(t *testing.T) {
